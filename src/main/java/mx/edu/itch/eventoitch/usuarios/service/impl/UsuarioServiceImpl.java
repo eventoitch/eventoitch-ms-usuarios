@@ -8,6 +8,7 @@ import mx.edu.itch.eventoitch.usuarios.dto.UsuarioResponse;
 import mx.edu.itch.eventoitch.usuarios.entity.EstadoRegistro;
 import mx.edu.itch.eventoitch.usuarios.entity.Usuario;
 import mx.edu.itch.eventoitch.usuarios.exception.ConflictoException;
+import mx.edu.itch.eventoitch.usuarios.exception.RecursoNoEncontradoException;
 import mx.edu.itch.eventoitch.usuarios.mapper.UsuarioMapper;
 import mx.edu.itch.eventoitch.usuarios.repository.UsuarioRepository;
 import mx.edu.itch.eventoitch.usuarios.repository.UsuarioSpecifications;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -34,21 +36,34 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario usuario = buscarRegistroPrevio(request)
                 .map(this::validarReactivable)
                 .orElseGet(Usuario::new);
-        mapper.copiarDatos(request, usuario);
-        usuario.setEstado(EstadoRegistro.ACTIVO);
-        return mapper.toResponse(repository.save(usuario));
+        return guardarActivo(usuario, request);
+    }
+
+    @Override
+    @Transactional
+    public UsuarioResponse registrar(UsuarioRequest request) {
+        buscarRegistroPrevio(request).ifPresent(UsuarioServiceImpl::rechazarRegistroExistente);
+        return guardarActivo(new Usuario(), request);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<UsuarioResponse> listar(UsuarioFiltro filtro, Pageable pageable) {
-        return repository.findAll(UsuarioSpecifications.activosQueCumplan(filtro), pageable).map(mapper::toResponse);
+        return repository.findAll(UsuarioSpecifications.queCumplan(filtro), pageable).map(mapper::toResponse);
     }
 
     @Override
     @Transactional(readOnly = true)
     public UsuarioResponse obtener(Long id) {
         return mapper.toResponse(repository.buscarActivo(id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UsuarioResponse obtenerPorEmail(String email) {
+        return repository.findByEmailAndEstado(mapper.normalizarEmail(email), EstadoRegistro.ACTIVO)
+                .map(mapper::toResponse)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe un usuario activo con ese email"));
     }
 
     @Override
@@ -71,7 +86,21 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public void eliminar(Long id) {
-        repository.buscarActivo(id).setEstado(EstadoRegistro.INACTIVO);
+        Usuario usuario = repository.buscarActivo(id);
+        usuario.setEstado(EstadoRegistro.INACTIVO);
+        usuario.setFechaBaja(Instant.now());
+    }
+
+    @Override
+    @Transactional
+    public UsuarioResponse reactivar(Long id) {
+        Usuario usuario = repository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el usuario con id " + id));
+        if (usuario.estaActivo()) {
+            throw new ConflictoException("El usuario con id " + id + " ya está activo");
+        }
+        usuario.setEstado(EstadoRegistro.ACTIVO);
+        return mapper.toResponse(usuario);
     }
 
     private Optional<Usuario> buscarRegistroPrevio(UsuarioRequest request) {
@@ -82,6 +111,18 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new ConflictoException("El email y el número de control pertenecen a usuarios distintos");
         }
         return porEmail.or(() -> porNumeroControl);
+    }
+
+    private UsuarioResponse guardarActivo(Usuario usuario, UsuarioRequest request) {
+        mapper.copiarDatos(request, usuario);
+        usuario.setEstado(EstadoRegistro.ACTIVO);
+        return mapper.toResponse(repository.save(usuario));
+    }
+
+    private static void rechazarRegistroExistente(Usuario existente) {
+        throw new ConflictoException(existente.estaActivo()
+                ? "Ya existe un usuario activo con ese email o número de control"
+                : "La cuenta con ese email o número de control fue dada de baja; solo un administrador puede darla de alta");
     }
 
     private Usuario validarReactivable(Usuario existente) {

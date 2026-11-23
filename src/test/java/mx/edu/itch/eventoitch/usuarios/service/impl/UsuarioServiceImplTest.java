@@ -103,7 +103,30 @@ class UsuarioServiceImplTest {
         service.eliminar(1L);
 
         assertThat(activo.getEstado()).isEqualTo(EstadoRegistro.INACTIVO);
+        assertThat(activo.getFechaBaja()).isNotNull();
         verify(repository, never()).delete(any(Usuario.class));
+    }
+
+    @Test
+    void registrarCreaUsuarioNuevo() {
+        when(repository.findByEmail("ana@itch.edu.mx")).thenReturn(Optional.empty());
+        when(repository.findByNumeroControl("21520001")).thenReturn(Optional.empty());
+        when(repository.save(any(Usuario.class))).thenAnswer(inv -> conId(inv.getArgument(0), 1L));
+
+        assertThat(service.registrar(REQUEST).estado()).isEqualTo(1);
+    }
+
+    @Test
+    void registrarNoReactivaUnaCuentaDadaDeBaja() {
+        Usuario inactivo = usuario(1L, EstadoRegistro.INACTIVO);
+        when(repository.findByEmail("ana@itch.edu.mx")).thenReturn(Optional.of(inactivo));
+        when(repository.findByNumeroControl("21520001")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.registrar(REQUEST))
+                .isInstanceOf(ConflictoException.class)
+                .hasMessageContaining("solo un administrador puede darla de alta");
+        assertThat(inactivo.getEstado()).isEqualTo(EstadoRegistro.INACTIVO);
+        verify(repository, never()).save(any(Usuario.class));
     }
 
     @Test
@@ -111,6 +134,45 @@ class UsuarioServiceImplTest {
         when(repository.findByIdAndEstado(9L, EstadoRegistro.ACTIVO)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.obtener(9L)).isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    void obtenerPorEmailNormalizaYSoloBuscaActivos() {
+        Usuario activo = usuario(1L, EstadoRegistro.ACTIVO);
+        when(repository.findByEmailAndEstado("anterior@itch.edu.mx", EstadoRegistro.ACTIVO)).thenReturn(Optional.of(activo));
+
+        assertThat(service.obtenerPorEmail("  ANTERIOR@itch.edu.mx ").id()).isEqualTo(1L);
+    }
+
+    @Test
+    void obtenerPorEmailSinUsuarioActivoLanzaNoEncontrado() {
+        when(repository.findByEmailAndEstado("nadie@itch.edu.mx", EstadoRegistro.ACTIVO)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.obtenerPorEmail("nadie@itch.edu.mx"))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    void reactivarPoneElUsuarioEnEstadoActivo() {
+        Usuario inactivo = usuario(1L, EstadoRegistro.INACTIVO);
+        when(repository.findById(1L)).thenReturn(Optional.of(inactivo));
+
+        assertThat(service.reactivar(1L).estado()).isEqualTo(1);
+        assertThat(inactivo.getEstado()).isEqualTo(EstadoRegistro.ACTIVO);
+    }
+
+    @Test
+    void reactivarUsuarioActivoLanzaConflicto() {
+        when(repository.findById(1L)).thenReturn(Optional.of(usuario(1L, EstadoRegistro.ACTIVO)));
+
+        assertThatThrownBy(() -> service.reactivar(1L)).isInstanceOf(ConflictoException.class);
+    }
+
+    @Test
+    void reactivarUsuarioInexistenteLanzaNoEncontrado() {
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.reactivar(1L)).isInstanceOf(RecursoNoEncontradoException.class);
     }
 
     private static Usuario usuario(Long id, EstadoRegistro estado) {

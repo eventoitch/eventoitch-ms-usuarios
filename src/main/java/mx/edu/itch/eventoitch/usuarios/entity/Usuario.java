@@ -13,6 +13,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
+
 @Entity
 @Table(name = "usuarios")
 @Getter
@@ -49,6 +51,13 @@ public class Usuario {
     @Convert(converter = EstadoRegistroConverter.class)
     @Column(nullable = false, columnDefinition = "TINYINT")
     private EstadoRegistro estado = EstadoRegistro.ACTIVO;
+
+    /**
+     * Momento de la última baja; se conserva al reactivar. ms-autenticacion lo usa para no aceptar refresh
+     * tokens emitidos antes de la baja.
+     */
+    @Column(name = "fecha_baja")
+    private Instant fechaBaja;
 
     public boolean estaActivo() {
         return estado == EstadoRegistro.ACTIVO;

@@ -26,11 +26,12 @@ public final class UsuarioSpecifications {
     }
 
     /**
-     * Usuarios activos que cumplen todos los filtros presentes en {@code filtro}.
+     * Usuarios en el estado pedido (activos si no se indica) que cumplen todos los filtros presentes.
      */
-    public static Specification<Usuario> activosQueCumplan(UsuarioFiltro filtro) {
+    public static Specification<Usuario> queCumplan(UsuarioFiltro filtro) {
+        EstadoRegistro estado = filtro.estado() == null ? EstadoRegistro.ACTIVO : EstadoRegistro.desdeValor(filtro.estado());
         return Specification.allOf(Stream.of(
-                        Optional.of(activos()),
+                        Optional.of(enEstado(estado)),
                         contiene(filtro.nombre(), UsuarioSpecifications::nombreCompleto),
                         contiene(filtro.numeroControl(), (root, cb) -> root.get("numeroControl")),
                         contiene(filtro.email(), (root, cb) -> root.get("email")),
@@ -40,8 +41,8 @@ public final class UsuarioSpecifications {
                 .toList());
     }
 
-    private static Specification<Usuario> activos() {
-        return (root, query, cb) -> cb.equal(root.get("estado"), EstadoRegistro.ACTIVO);
+    private static Specification<Usuario> enEstado(EstadoRegistro estado) {
+        return (root, query, cb) -> cb.equal(root.get("estado"), estado);
     }
 
     private static Specification<Usuario> deTipo(TipoUsuario tipoUsuario) {

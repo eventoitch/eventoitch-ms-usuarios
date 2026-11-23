@@ -19,7 +19,8 @@ public class UsuarioMapper {
                 usuario.getTelefono(),
                 usuario.getFotografia(),
                 usuario.getTipoUsuario(),
-                usuario.getEstado().getValor());
+                usuario.getEstado().getValor(),
+                usuario.getFechaBaja());
     }
 
     public void copiarDatos(UsuarioRequest request, Usuario usuario) {

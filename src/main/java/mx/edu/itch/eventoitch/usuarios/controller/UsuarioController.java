@@ -62,16 +62,20 @@ public class UsuarioController {
     }
 
     /**
-     * Lista paginada de usuarios activos con búsqueda opcional. Abierto a cualquier usuario autenticado.
+     * Lista paginada de usuarios con búsqueda opcional; por defecto solo los activos. Solo ADMINISTRADOR y ORGANIZADOR, porque
+     * expone correo y teléfono de todos los usuarios; los demás servicios validan usuarios con
+     * {@code GET /{id}}.
      * Ejemplo: {@code GET /api/v1/usuarios?nombre=ana lopez&tipoUsuario=ESTUDIANTE&sort=apellidos,asc}.
      *
      * @param filtro   parámetros opcionales {@code nombre} (nombre completo), {@code numeroControl},
      *                 {@code email}, {@code telefono} (coincidencia parcial, sin distinguir mayúsculas) y
-     *                 {@code tipoUsuario} (exacto); se combinan entre sí
+     *                 {@code tipoUsuario} (exacto) y {@code estado} (1 activos, 0 dados de baja); se combinan
+     *                 entre sí
      * @param pageable {@code page} (desde 0), {@code size} (20 por defecto) y {@code sort}
      * @return 200 con la página de usuarios; vacía si ninguno coincide
      */
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ORGANIZADOR')")
     public ResponseEntity<Page<UsuarioResponse>> listar(@Valid UsuarioFiltro filtro, Pageable pageable) {
         return ResponseEntity.ok(usuarioService.listar(filtro, pageable));
     }
@@ -147,6 +151,21 @@ public class UsuarioController {
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
         usuarioService.eliminar(id);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Da de alta de nuevo a un usuario dado de baja, con los mismos datos que tenía. Solo ADMINISTRADOR.
+     * Es la contraparte de {@code DELETE /{id}}; el usuario vuelve a poder iniciar sesión con su contraseña.
+     *
+     * @param id id del usuario
+     * @return 200 con el usuario activo
+     * @throws mx.edu.itch.eventoitch.usuarios.exception.RecursoNoEncontradoException si no existe
+     * @throws mx.edu.itch.eventoitch.usuarios.exception.ConflictoException si ya está activo
+     */
+    @PostMapping("/{id}/reactivacion")
+    @PreAuthorize("hasRole('ADMINISTRADOR')")
+    public ResponseEntity<UsuarioResponse> reactivar(@PathVariable Long id) {
+        return ResponseEntity.ok(usuarioService.reactivar(id));
     }
 
     /**

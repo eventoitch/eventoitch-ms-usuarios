@@ -100,14 +100,14 @@ class UsuarioControllerTest {
         crear("Luis", "Ana Torres", "21520002", "luis@itch.edu.mx", "7470000000", "DOCENTE");
         crear("Marta", "Ruiz", "21520003", "marta@itch.edu.mx", null, "ESTUDIANTE");
 
-        mvc.perform(get(URL).param("nombre", "ana").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("nombre", "ana").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)));
-        mvc.perform(get(URL).param("nombre", "  ANA LÓPEZ ").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("nombre", "  ANA LÓPEZ ").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].numeroControl").value("21520001"));
         mvc.perform(get(URL).param("nombre", "ana").param("tipoUsuario", "DOCENTE")
-                        .header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+                        .header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].nombre").value("Luis"));
     }
@@ -117,13 +117,13 @@ class UsuarioControllerTest {
         crear("Ana", "López", "21520001", "ana@itch.edu.mx", "7471234567", "ESTUDIANTE");
         crear("Marta", "Ruiz", "21520099", "marta@gmail.com", "7479999999", "ESTUDIANTE");
 
-        mvc.perform(get(URL).param("numeroControl", "0099").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("numeroControl", "0099").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(jsonPath("$.content[0].nombre").value("Marta"))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
-        mvc.perform(get(URL).param("email", "ITCH.EDU").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("email", "ITCH.EDU").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(jsonPath("$.content[0].nombre").value("Ana"))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
-        mvc.perform(get(URL).param("telefono", "1234").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("telefono", "1234").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
     }
 
@@ -131,16 +131,82 @@ class UsuarioControllerTest {
     void listarNoTrataComodinesComoComodinesNiMuestraInactivos() throws Exception {
         long id = crear("Ana", "López", "21520001", "ana@itch.edu.mx", null, "ESTUDIANTE");
 
-        mvc.perform(get(URL).param("nombre", "%").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("nombre", "%").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(jsonPath("$.page.totalElements").value(0));
         mvc.perform(delete(URL + "/" + id).header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)));
-        mvc.perform(get(URL).param("nombre", "ana").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("nombre", "ana").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(jsonPath("$.page.totalElements").value(0));
     }
 
     @Test
+    void soloAdministradorYOrganizadorPuedenListarUsuarios() throws Exception {
+        for (String rol : new String[]{"ESTUDIANTE", "INVITADO", "DOCENTE"}) {
+            mvc.perform(get(URL).header(HttpHeaders.AUTHORIZATION, bearer(rol, 1)))
+                    .andExpect(status().isForbidden());
+        }
+        for (String rol : new String[]{"ADMINISTRADOR", "ORGANIZADOR"}) {
+            mvc.perform(get(URL).header(HttpHeaders.AUTHORIZATION, bearer(rol, 1)))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void adminDaDeBajaVeLosInactivosYLosReactiva() throws Exception {
+        long id = crearUsuario();
+        String admin = bearer("ADMINISTRADOR", 1);
+
+        mvc.perform(delete(URL + "/" + id).header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(URL).header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+        mvc.perform(get(URL).param("estado", "0").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].estado").value(0));
+
+        mvc.perform(post(URL + "/" + id + "/reactivacion").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value(1));
+        mvc.perform(get(URL + "/" + id).header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk());
+        mvc.perform(post(URL + "/" + id + "/reactivacion").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void autorregistroNoReactivaPeroElAdministradorSi() throws Exception {
+        long id = crearUsuario();
+        String admin = bearer("ADMINISTRADOR", 1);
+        mvc.perform(delete(URL + "/" + id).header(HttpHeaders.AUTHORIZATION, admin));
+
+        mvc.perform(post("/api/v1/interno/usuarios").contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + TokensDePrueba.servicio("ms-autenticacion"))
+                        .content(USUARIO_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value(containsString("solo un administrador")));
+        mvc.perform(json(post(URL), "ADMINISTRADOR", 1).content(USUARIO_JSON))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.fechaBaja").isNotEmpty());
+    }
+
+    @Test
+    void soloElAdministradorReactiva() throws Exception {
+        long id = crearUsuario();
+        mvc.perform(delete(URL + "/" + id).header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)));
+
+        mvc.perform(post(URL + "/" + id + "/reactivacion").header(HttpHeaders.AUTHORIZATION, bearer("ORGANIZADOR", 2)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void listarConEstadoInvalidoResponde400() throws Exception {
+        mvc.perform(get(URL).param("estado", "2").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void listarConTipoInvalidoResponde400() throws Exception {
-        mvc.perform(get(URL).param("tipoUsuario", "ALUMNO").header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", 1)))
+        mvc.perform(get(URL).param("tipoUsuario", "ALUMNO").header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
     }
@@ -198,6 +264,23 @@ class UsuarioControllerTest {
         mvc.perform(get("/api/v1/interno/usuarios/" + id).header(HttpHeaders.AUTHORIZATION, servicio))
                 .andExpect(status().isOk());
         mvc.perform(get(URL).header(HttpHeaders.AUTHORIZATION, servicio))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void servicioBuscaUsuarioActivoPorEmail() throws Exception {
+        String servicio = "Bearer " + TokensDePrueba.servicio("ms-autenticacion");
+        long id = crearUsuario();
+
+        mvc.perform(get("/api/v1/interno/usuarios").param("email", " ANA@itch.edu.mx ")
+                        .header(HttpHeaders.AUTHORIZATION, servicio))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id));
+        mvc.perform(get("/api/v1/interno/usuarios").param("email", "nadie@itch.edu.mx")
+                        .header(HttpHeaders.AUTHORIZATION, servicio))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/interno/usuarios").param("email", "ana@itch.edu.mx")
+                        .header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", 1)))
                 .andExpect(status().isForbidden());
     }
 

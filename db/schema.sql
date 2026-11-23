@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   fotografia      VARCHAR(45)  NULL,
   tipo_usuario    VARCHAR(20)  NOT NULL,
   estado          TINYINT      NOT NULL DEFAULT 1,
+  fecha_baja      DATETIME(6)  NULL,
   PRIMARY KEY (id),
   CONSTRAINT uk_usuarios_numero_control UNIQUE (numero_control),
   CONSTRAINT uk_usuarios_email UNIQUE (email)
