@@ -21,6 +21,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -220,6 +221,21 @@ class UsuarioControllerTest {
                 .andExpect(jsonPath("$.id").value(id));
         mvc.perform(get(URL + "/" + (id + 100)).header(HttpHeaders.AUTHORIZATION, bearer("ESTUDIANTE", id)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void elUsuarioQuitaSuTelefonoConTextoVacioYSinElCampoNoCambia() throws Exception {
+        long id = crearUsuario();
+
+        mvc.perform(json(patch(URL + "/me"), "ESTUDIANTE", id).content("{\"nombre\":\"Ana María\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.telefono").value("7471234567"));
+        mvc.perform(json(patch(URL + "/me"), "ESTUDIANTE", id).content("{\"telefono\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.telefono").doesNotExist());
+        mvc.perform(json(patch(URL + "/me"), "ESTUDIANTE", id).content("{\"telefono\":\"123\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles[0].campo").value("telefono"));
     }
 
     @Test

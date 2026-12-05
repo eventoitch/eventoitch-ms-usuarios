@@ -40,7 +40,7 @@ public class UsuarioMapper {
             usuario.setApellidos(request.apellidos().trim());
         }
         if (request.telefono() != null) {
-            usuario.setTelefono(request.telefono());
+            usuario.setTelefono(request.telefono().isEmpty() ? null : request.telefono());
         }
     }
 
