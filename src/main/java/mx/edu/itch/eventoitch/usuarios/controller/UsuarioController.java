@@ -134,8 +134,9 @@ public class UsuarioController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMINISTRADOR')")
     public ResponseEntity<UsuarioResponse> reemplazar(@PathVariable Long id,
-                                                      @Valid @RequestBody UsuarioRequest request) {
-        return ResponseEntity.ok(usuarioService.reemplazar(id, request));
+                                                      @Valid @RequestBody UsuarioRequest request,
+                                                      @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        return ResponseEntity.ok(usuarioService.reemplazar(id, request, idDe(solicitante)));
     }
 
     /**
@@ -148,8 +149,9 @@ public class UsuarioController {
      */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        usuarioService.eliminar(id);
+    public ResponseEntity<Void> eliminar(@PathVariable Long id,
+                                         @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        usuarioService.eliminar(id, idDe(solicitante));
         return ResponseEntity.noContent().build();
     }
 
@@ -200,5 +202,10 @@ public class UsuarioController {
         return ResponseEntity.ok()
                 .contentType(MediaTypeFactory.getMediaType(fotografia).orElse(MediaType.APPLICATION_OCTET_STREAM))
                 .body(fotografia);
+    }
+
+    /** Sin JWT (modo temporal SinSeguridadConfig) no hay solicitante y no aplica la regla sobre la propia cuenta. */
+    private static Long idDe(UsuarioAutenticado solicitante) {
+        return solicitante == null ? null : solicitante.usuarioId();
     }
 }

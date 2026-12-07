@@ -92,7 +92,7 @@ class UsuarioServiceImplTest {
         when(repository.findByEmail("ana@itch.edu.mx")).thenReturn(Optional.of(usuario(2L, EstadoRegistro.ACTIVO)));
         when(repository.findByNumeroControl("21520001")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.reemplazar(1L, REQUEST)).isInstanceOf(ConflictoException.class);
+        assertThatThrownBy(() -> service.reemplazar(1L, REQUEST, 99L)).isInstanceOf(ConflictoException.class);
     }
 
     @Test
@@ -100,7 +100,7 @@ class UsuarioServiceImplTest {
         Usuario activo = usuario(1L, EstadoRegistro.ACTIVO);
         when(repository.findByIdAndEstado(1L, EstadoRegistro.ACTIVO)).thenReturn(Optional.of(activo));
 
-        service.eliminar(1L);
+        service.eliminar(1L, 99L);
 
         assertThat(activo.getEstado()).isEqualTo(EstadoRegistro.INACTIVO);
         assertThat(activo.getFechaBaja()).isNotNull();
