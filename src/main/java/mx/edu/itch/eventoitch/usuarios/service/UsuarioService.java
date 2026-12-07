@@ -51,13 +51,14 @@ public interface UsuarioService {
     UsuarioResponse obtenerPorEmail(String email);
 
     /**
-     * Reemplaza todos los datos editables de un usuario activo.
+     * Reemplaza todos los datos editables de un usuario activo. Quien lo pide ({@code solicitanteId}) no
+     * puede quitarse a sí mismo el rol de administrador: si es el único, nadie podría administrar.
      *
      * @throws mx.edu.itch.eventoitch.usuarios.exception.RecursoNoEncontradoException si no existe
      * @throws mx.edu.itch.eventoitch.usuarios.exception.ConflictoException si el email o el número de
-     *         control ya los usa otro usuario
+     *         control ya los usa otro usuario, o si el administrador intenta quitarse su propio rol
      */
-    UsuarioResponse reemplazar(Long id, UsuarioRequest request);
+    UsuarioResponse reemplazar(Long id, UsuarioRequest request, Long solicitanteId);
 
     /**
      * Aplica los cambios que un usuario puede hacer sobre su propio perfil.
@@ -67,11 +68,13 @@ public interface UsuarioService {
     UsuarioResponse actualizarPerfil(Long id, PerfilUpdateRequest request);
 
     /**
-     * Borrado lógico: el usuario pasa a estado 0 y deja de mostrarse.
+     * Borrado lógico: el usuario pasa a estado 0 y deja de mostrarse. Nadie puede darse de baja a sí
+     * mismo ({@code solicitanteId}).
      *
      * @throws mx.edu.itch.eventoitch.usuarios.exception.RecursoNoEncontradoException si no existe
+     * @throws mx.edu.itch.eventoitch.usuarios.exception.ConflictoException si el usuario es quien lo pide
      */
-    void eliminar(Long id);
+    void eliminar(Long id, Long solicitanteId);
 
     /**
      * Da de alta de nuevo a un usuario dado de baja (estado 1), conservando sus datos.

@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -236,6 +237,26 @@ class UsuarioControllerTest {
         mvc.perform(json(patch(URL + "/me"), "ESTUDIANTE", id).content("{\"telefono\":\"123\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detalles[0].campo").value("telefono"));
+    }
+
+    @Test
+    void unAdministradorNoSeDaDeBajaNiSeQuitaElRol() throws Exception {
+        long admin = crear("Lucía", "Admin", "ADM0001", "admin@itch.edu.mx", null, "ADMINISTRADOR");
+        String comoEstudiante = """
+                {"nombre":"Lucía","apellidos":"Admin","numeroControl":"ADM0001","email":"admin@itch.edu.mx",
+                 "telefono":null,"tipoUsuario":"ESTUDIANTE"}
+                """;
+
+        mvc.perform(delete(URL + "/" + admin).header(HttpHeaders.AUTHORIZATION, bearer("ADMINISTRADOR", admin)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("No puedes darte de baja a ti mismo"));
+        mvc.perform(json(put(URL + "/" + admin), "ADMINISTRADOR", admin).content(comoEstudiante))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("No puedes quitarte el rol de administrador"));
+        mvc.perform(json(put(URL + "/" + admin), "ADMINISTRADOR", admin)
+                        .content(comoEstudiante.replace("ESTUDIANTE", "ADMINISTRADOR").replace("Admin\"", "Admin Pérez\"")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.apellidos").value("Admin Pérez"));
     }
 
     @Test

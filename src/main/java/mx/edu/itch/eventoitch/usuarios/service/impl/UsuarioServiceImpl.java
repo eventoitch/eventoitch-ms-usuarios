@@ -6,6 +6,7 @@ import mx.edu.itch.eventoitch.usuarios.dto.UsuarioFiltro;
 import mx.edu.itch.eventoitch.usuarios.dto.UsuarioRequest;
 import mx.edu.itch.eventoitch.usuarios.dto.UsuarioResponse;
 import mx.edu.itch.eventoitch.usuarios.entity.EstadoRegistro;
+import mx.edu.itch.eventoitch.usuarios.entity.TipoUsuario;
 import mx.edu.itch.eventoitch.usuarios.entity.Usuario;
 import mx.edu.itch.eventoitch.usuarios.exception.ConflictoException;
 import mx.edu.itch.eventoitch.usuarios.exception.RecursoNoEncontradoException;
@@ -68,7 +69,10 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     @Transactional
-    public UsuarioResponse reemplazar(Long id, UsuarioRequest request) {
+    public UsuarioResponse reemplazar(Long id, UsuarioRequest request, Long solicitanteId) {
+        if (id.equals(solicitanteId) && request.tipoUsuario() != TipoUsuario.ADMINISTRADOR) {
+            throw new ConflictoException("No puedes quitarte el rol de administrador");
+        }
         Usuario usuario = repository.buscarActivo(id);
         validarUnicidad(request, id);
         mapper.copiarDatos(request, usuario);
@@ -85,7 +89,10 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     @Transactional
-    public void eliminar(Long id) {
+    public void eliminar(Long id, Long solicitanteId) {
+        if (id.equals(solicitanteId)) {
+            throw new ConflictoException("No puedes darte de baja a ti mismo");
+        }
         Usuario usuario = repository.buscarActivo(id);
         usuario.setEstado(EstadoRegistro.INACTIVO);
         usuario.setFechaBaja(Instant.now());
