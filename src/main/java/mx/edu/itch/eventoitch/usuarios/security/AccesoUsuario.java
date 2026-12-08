@@ -23,4 +23,17 @@ public class AccesoUsuario {
         }
         return usuario.rol() == TipoUsuario.ADMINISTRADOR || usuario.usuarioId().equals(usuarioId);
     }
+
+    /**
+     * Solo lectura: además del administrador y el propio usuario, permite al organizador. No usar en escrituras.
+     *
+     * @param autenticacion autenticación de la petición en curso
+     * @param usuarioId     id del usuario que se quiere consultar
+     * @return {@code true} si quien pide puede consultar al usuario
+     */
+    public boolean puedeConsultar(Authentication autenticacion, Long usuarioId) {
+        return esAdminOPropietario(autenticacion, usuarioId)
+                || autenticacion.getPrincipal() instanceof UsuarioAutenticado usuario
+                && usuario.rol() == TipoUsuario.ORGANIZADOR;
+    }
 }
