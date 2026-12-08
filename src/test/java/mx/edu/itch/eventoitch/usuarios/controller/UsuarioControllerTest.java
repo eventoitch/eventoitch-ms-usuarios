@@ -225,6 +225,23 @@ class UsuarioControllerTest {
     }
 
     @Test
+    void elOrganizadorConsultaAOtroUsuarioPeroNoLoModifica() throws Exception {
+        long id = crearUsuario();
+
+        mvc.perform(get(URL + "/" + id)).andExpect(status().isUnauthorized());
+        mvc.perform(get(URL + "/" + id).header(HttpHeaders.AUTHORIZATION, bearer("ORGANIZADOR", id + 100)))
+                .andExpect(status().isOk());
+        mvc.perform(get(URL + "/" + id).header(HttpHeaders.AUTHORIZATION, bearer("DOCENTE", id + 100)))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(put(URL + "/" + id), "ORGANIZADOR", id + 100).content(USUARIO_JSON))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(HttpMethod.PUT, URL + "/" + id + "/fotografia")
+                        .file(new MockMultipartFile("archivo", "f.png", "image/png", new byte[]{1}))
+                        .header(HttpHeaders.AUTHORIZATION, bearer("ORGANIZADOR", id + 100)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void elUsuarioQuitaSuTelefonoConTextoVacioYSinElCampoNoCambia() throws Exception {
         long id = crearUsuario();
 

@@ -116,7 +116,7 @@ public class UsuarioController {
      * @throws mx.edu.itch.eventoitch.usuarios.exception.RecursoNoEncontradoException si no existe o está dado de baja
      */
     @GetMapping("/{id}")
-    @PreAuthorize("@accesoUsuario.esAdminOPropietario(authentication, #id)")
+    @PreAuthorize("@accesoUsuario.puedeConsultar(authentication, #id)")
     public ResponseEntity<UsuarioResponse> obtener(@PathVariable Long id) {
         return ResponseEntity.ok(usuarioService.obtener(id));
     }
